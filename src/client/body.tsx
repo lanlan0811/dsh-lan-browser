@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TabInfo } from '../types.ts'
+import { PAGE_SCRIPT } from './page-script.ts'
+import { runPageOp } from './page-ops.ts'
 import { runtime, type Executor } from './runtime.ts'
 
 /** Lease bridge exposed by the desktop preload. */
@@ -26,6 +28,8 @@ interface WebviewElement extends HTMLElement {
   canGoBack(): boolean
   canGoForward(): boolean
   capturePage(): Promise<WebviewImage>
+  executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>
+  sendInputEvent(event: Record<string, unknown>): void
   clearHistory?(): void
 }
 
@@ -126,7 +130,12 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
           await navigate(guest, args)
           return executor.meta()
         }
-        throw Object.assign(new Error(`unsupported client operation ${op}`), { code: 'UNSUPPORTED' })
+        const timeoutMs = op === 'wait' ? Math.max(1000, Math.min(120000, Number(args.timeoutMs) || 15000)) : 30000
+        const value = await runPageOp(guest, op, args, timeoutMs)
+        if (op === 'snapshot' && value !== null && typeof value === 'object') {
+          return { tabId: tab.id, ...(value as Record<string, unknown>) }
+        }
+        return value
       },
     }
     const unregister = runtime.register(executor)
@@ -154,8 +163,12 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
         element.setAttribute('src', `about:blank#${reservation.lease}`)
         view = element
 
+        let initialLoaded = false
         element.addEventListener('dom-ready', () => {
           clearTimeout(attachTimeout)
+          void element.executeJavaScript(PAGE_SCRIPT).catch(() => {})
+          if (initialLoaded) return
+          initialLoaded = true
           try {
             element.clearHistory?.()
           } catch {
@@ -171,7 +184,13 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
           element.loadURL(target).then(
             () => { resolveReady() },
             (error: unknown) => {
-              fail(`加载失败：${error instanceof Error ? error.message : String(error)}`)
+              const message = error instanceof Error ? error.message : String(error)
+              // A superseding navigation (reload/redirect) surfaces as ERR_ABORTED; it is not a failure.
+              if (/ERR_ABORTED|\(-3\)/u.test(message)) {
+                resolveReady()
+                return
+              }
+              fail(`加载失败：${message}`)
               resolveReady()
             },
           )

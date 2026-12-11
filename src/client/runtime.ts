@@ -138,6 +138,18 @@ export class ClientRuntime {
         return this.close(command, signal)
       case 'navigate':
       case 'screenshot':
+      case 'snapshot':
+      case 'click':
+      case 'type':
+      case 'press':
+      case 'hover':
+      case 'scroll':
+      case 'select':
+      case 'wait':
+      case 'evaluate':
+      case 'console':
+      case 'network':
+      case 'pick':
         return this.page(command, signal)
       default:
         throw Object.assign(new Error(`unsupported operation ${String(command.op)}`), { code: 'UNSUPPORTED' })

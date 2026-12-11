@@ -1,7 +1,24 @@
 /** Wire types shared by the Host bus and the Client executor. */
 
 /** Operations a Client tab can execute. */
-export type BrowserOp = 'open' | 'tabs' | 'close' | 'navigate' | 'screenshot'
+export type BrowserOp =
+  | 'open'
+  | 'tabs'
+  | 'close'
+  | 'navigate'
+  | 'screenshot'
+  | 'snapshot'
+  | 'click'
+  | 'type'
+  | 'press'
+  | 'hover'
+  | 'scroll'
+  | 'select'
+  | 'wait'
+  | 'evaluate'
+  | 'console'
+  | 'network'
+  | 'pick'
 
 /** One command delivered to the Client through the long-poll channel. */
 export interface CommandEnvelope {

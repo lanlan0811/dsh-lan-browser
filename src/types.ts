@@ -10,6 +10,15 @@ export interface HostContext {
   reflect?: {
     provide?(name: string, value: object): (() => void) | void
   }
+  approval?: {
+    request(request: {
+      agent?: unknown
+      toolName: string
+      callId?: string
+      reason?: string
+      signal?: AbortSignal
+    }): Promise<string>
+  }
   logger?: {
     info?(message: string): void
     warn?(message: string): void

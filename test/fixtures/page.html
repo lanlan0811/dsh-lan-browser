@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Lan Browser Fixture</title>
+  </head>
+  <body>
+    <h1>Fixture</h1>
+    <p id="intro">A deterministic page for acceptance.</p>
+    <button id="add" type="button">Increase</button>
+    <span id="count">0</span>
+    <label for="name">Name</label>
+    <input id="name" placeholder="Your name" />
+    <label for="choice">Choice</label>
+    <select id="choice">
+      <option value="a">Alpha</option>
+      <option value="b">Beta</option>
+    </select>
+    <label><input id="agree" type="checkbox" /> Agree</label>
+    <a id="second" href="/second.html">Second page</a>
+    <script>
+      let count = 0
+      document.getElementById('add').addEventListener('click', () => {
+        count += 1
+        document.getElementById('count').textContent = String(count)
+        console.log('count', count)
+      })
+      document.getElementById('second').addEventListener('click', () => console.log('navigating'))
+      fetch('/api/data')
+        .then(response => response.json())
+        .then(data => {
+          document.getElementById('intro').textContent = data.message
+          console.log('data', JSON.stringify(data))
+        })
+        .catch(error => console.error('data failed', error))
+    </script>
+  </body>
+</html>

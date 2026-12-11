@@ -59,7 +59,7 @@ export function apply(ctx: HostContext, config: Config): void {
   if (typeof ctx.effect === 'function') ctx.effect(() => dispose, 'lan-browser:bus')
   else dispose
 
-  for (const definition of createTools(bus, config)) ctx.tools.register(definition)
+  for (const definition of createTools(ctx, bus, config)) ctx.tools.register(definition)
 }
 
 /** Register the SRC Remote service on whichever context facade is available. */
