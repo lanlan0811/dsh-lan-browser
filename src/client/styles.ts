@@ -16,6 +16,7 @@ const CSS = `
 .lan-browser-failure{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:6px;background:var(--dsw-alias-bg-l2);font-size:12px;color:var(--dsw-alias-label-secondary)}
 .lan-browser-retry{padding:2px 8px;border:.5px solid var(--dsw-alias-border-l3);border-radius:5px;background:transparent;color:var(--dsw-alias-label-primary);font-size:12px;cursor:pointer}
 .lan-browser-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--dsw-alias-label-secondary);pointer-events:none}
+.lan-browser-zoom{min-width:36px;text-align:center;font-size:11px;color:var(--dsw-alias-label-secondary);flex:none}
 .lan-browser-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 `
 

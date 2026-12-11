@@ -31,6 +31,7 @@ interface WebviewElement extends HTMLElement {
   capturePage(): Promise<WebviewImage>
   executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>
   sendInputEvent(event: Record<string, unknown>): void
+  setZoomFactor?(factor: number): void
   clearHistory?(): void
 }
 
@@ -61,6 +62,9 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
   const hostRef = useRef<HTMLDivElement>(null)
   const [frame, setFrame] = useState<FrameState>(EMPTY_FRAME)
   const [draft, setDraft] = useState(initialUrl.current)
+  const [zoom, setZoom] = useState(100)
+  const zoomRef = useRef(100)
+  zoomRef.current = zoom
   const [attempt, setAttempt] = useState(0)
 
   // The inject face may hand out fresh function identities on every render; keep the
@@ -168,6 +172,7 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
         element.addEventListener('dom-ready', () => {
           clearTimeout(attachTimeout)
           void element.executeJavaScript(PAGE_SCRIPT).catch(() => {})
+          element.setZoomFactor?.(zoomRef.current / 100)
           if (initialLoaded) return
           initialLoaded = true
           try {
@@ -264,6 +269,11 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
   const goForward = (): void => { guest()?.goForward() }
   const reload = (): void => { guest()?.reload() }
   const stop = (): void => { guest()?.stop() }
+  const applyZoom = (next: number): void => {
+    const bounded = Math.max(75, Math.min(200, Math.round(next / 10) * 10))
+    setZoom(bounded)
+    guest()?.setZoomFactor?.(bounded / 100)
+  }
   const external = (): void => {
     if (frame.url !== '') window.open(frame.url, '_blank', 'noopener,noreferrer')
   }
@@ -292,6 +302,9 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
           onChange={event => { setDraft(event.currentTarget.value) }}
         />
         <button type="submit" className="lan-browser-tool" aria-label="前往" title="前往"><Go /></button>
+        <button type="button" className="lan-browser-tool" aria-label="缩小" title="缩小" onClick={() => { applyZoom(zoom - 10) }} disabled={zoom <= 75}><ZoomOut /></button>
+        <span className="lan-browser-zoom" aria-live="polite">{zoom}%</span>
+        <button type="button" className="lan-browser-tool" aria-label="放大" title="放大" onClick={() => { applyZoom(zoom + 10) }} disabled={zoom >= 200}><ZoomIn /></button>
         <button type="button" className="lan-browser-tool" aria-label="在系统浏览器打开" title="在系统浏览器打开" disabled={frame.url === ''} onClick={external}><External /></button>
         <button type="button" className="lan-browser-tool" aria-label="开发者工具" title="开发者工具（需调试模式）" onClick={() => { void openDevtoolsFor(runtime.find(props.sessionId ?? '', tab?.id)) }}><Code /></button>
       </form>
@@ -398,4 +411,12 @@ function External(): ReactNode {
 
 function Code(): ReactNode {
   return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden><path d="M5.5 4.5L2 8l3.5 3.5M10.5 4.5L14 8l-3.5 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+}
+
+function ZoomIn(): ReactNode {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" /><path d="M10.5 10.5L14 14M5 7h4M7 5v4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
+}
+
+function ZoomOut(): ReactNode {
+  return <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden><circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.5" /><path d="M10.5 10.5L14 14M5 7h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" /></svg>
 }
