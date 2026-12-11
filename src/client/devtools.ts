@@ -10,13 +10,32 @@ export async function openDevtoolsFor(executor: Executor | undefined): Promise<v
   try {
     const reply = await runtime.requestDevtools(meta.url, meta.title)
     if (reply.ok === true && typeof reply.url === 'string') {
-      window.open(reply.url, '_blank', 'noopener')
+      openDevtoolsWindow(reply.url)
       return
     }
     showDevtoolsDialog(reply.error ?? 'CDP_UNAVAILABLE', reply.command, reply.port)
   } catch {
     showDevtoolsDialog('CDP_UNAVAILABLE', undefined, undefined)
   }
+}
+
+let devtoolsWindow: Window | null = null
+
+/**
+ * Reuse one DevTools tab. A target id belongs to one page instance, so after a
+ * restart or tab recreation the old tab would sit on a dead WebSocket; closing
+ * and reopening the named window re-points it at the current target.
+ */
+function openDevtoolsWindow(url: string): void {
+  if (devtoolsWindow !== null && !devtoolsWindow.closed) {
+    try {
+      devtoolsWindow.close()
+    } catch {
+      // A closed or navigated-away window is replaced below.
+    }
+  }
+  devtoolsWindow = window.open(url, 'dsh-lan-browser-devtools')
+  if (devtoolsWindow === null) window.open(url, '_blank', 'noopener')
 }
 
 const DIALOG_ID = 'dsh-lan-browser-devtools-dialog'
