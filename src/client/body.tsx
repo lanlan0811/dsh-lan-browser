@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { TabInfo } from '../types.ts'
 import { PAGE_SCRIPT } from './page-script.ts'
 import { runPageOp } from './page-ops.ts'
+import { openDevtoolsFor } from './devtools.ts'
 import { runtime, type Executor } from './runtime.ts'
 
 /** Lease bridge exposed by the desktop preload. */
@@ -292,7 +293,7 @@ export function LanBrowserBody(props: BodyProps): ReactNode {
         />
         <button type="submit" className="lan-browser-tool" aria-label="前往" title="前往"><Go /></button>
         <button type="button" className="lan-browser-tool" aria-label="在系统浏览器打开" title="在系统浏览器打开" disabled={frame.url === ''} onClick={external}><External /></button>
-        <button type="button" className="lan-browser-tool" aria-label="开发者工具" title="开发者工具（需调试模式）" onClick={() => { setFrame(current => ({ ...current, failure: '开发者工具将在调试模式下接入（M3）' })) }}><Code /></button>
+        <button type="button" className="lan-browser-tool" aria-label="开发者工具" title="开发者工具（需调试模式）" onClick={() => { void openDevtoolsFor(runtime.find(props.sessionId ?? '', tab?.id)) }}><Code /></button>
       </form>
       <div className="lan-browser-content">
         <div ref={hostRef} className="lan-browser-viewport" aria-busy={frame.loading} />

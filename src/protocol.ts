@@ -19,6 +19,8 @@ export type BrowserOp =
   | 'console'
   | 'network'
   | 'pick'
+  | 'storage'
+  | 'openExternal'
 
 /** One command delivered to the Client through the long-poll channel. */
 export interface CommandEnvelope {

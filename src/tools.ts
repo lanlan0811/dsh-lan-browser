@@ -7,16 +7,17 @@ import { saveScreenshot } from './storage.ts'
 import { appendAudit, digest } from './audit.ts'
 import { isPrivateUrl } from './net.ts'
 import { formatSnapshot, type SnapshotData } from './snapshot/format.ts'
+import { captureFullPage, devtoolsUrl, listTargets, matchTarget, probeDebugPort, type CdpHub, type CdpSession } from './cdp.ts'
 
 /** Register-time factory so the Host half stays a pure wiring layer. */
-export function createTools(ctx: HostContext, bus: BrowserBus, config: Config): ToolDefinition[] {
+export function createTools(ctx: HostContext, bus: BrowserBus, config: Config, hub: CdpHub): ToolDefinition[] {
   const tools: ToolDefinition[] = [
     statusTool(bus, config),
     openTool(ctx, bus, config),
     tabsTool(bus),
     closeTool(bus),
     navigateTool(ctx, bus, config),
-    screenshotTool(bus, config),
+    screenshotTool(bus, config, hub),
     snapshotTool(bus),
     clickTool(bus),
     typeTool(bus),
@@ -26,9 +27,11 @@ export function createTools(ctx: HostContext, bus: BrowserBus, config: Config): 
     selectTool(bus),
     waitTool(bus),
     evaluateTool(ctx, bus, config),
-    consoleTool(bus),
-    networkTool(bus),
+    consoleTool(bus, config, hub),
+    networkTool(bus, config, hub),
     pickTool(bus),
+    storageTool(bus),
+    devtoolsTool(bus, config),
   ]
   return tools.map(tool => audited(tool, config))
 }
@@ -49,6 +52,7 @@ function statusTool(bus: BrowserBus, config: Config): ToolDefinition {
     timeoutMs: 5000,
     async execute(_args, exec) {
       const sessionId = sessionOf(exec)
+      const cdp = await probeDebugPort(config.debugPort)
       let tabs: TabMeta[] = bus.tabs().filter(tab => tab.sessionId === sessionId)
       let connected = true
       try {
@@ -56,7 +60,7 @@ function statusTool(bus: BrowserBus, config: Config): ToolDefinition {
       } catch {
         connected = false
       }
-      return { mode: 'lite', devtoolsPort: config.debugPort, degraded: true, connected, tabs: tabs.map(publicTab) }
+      return { mode: cdp ? 'cdp' : 'lite', devtoolsPort: config.debugPort, degraded: !cdp, connected, tabs: tabs.map(publicTab) }
     },
   }
 }
@@ -145,7 +149,7 @@ function navigateTool(ctx: HostContext, bus: BrowserBus, config: Config): ToolDe
   }
 }
 
-function screenshotTool(bus: BrowserBus, config: Config): ToolDefinition {
+function screenshotTool(bus: BrowserBus, config: Config, hub: CdpHub): ToolDefinition {
   return {
     name: 'browser_screenshot',
     description:
@@ -164,6 +168,15 @@ function screenshotTool(bus: BrowserBus, config: Config): ToolDefinition {
     async execute(args, exec) {
       const sessionId = sessionOf(exec)
       const input = args as { tabId?: string; fullPage?: boolean }
+      if (input.fullPage === true) {
+        const session = await findSession(hub, bus, sessionId, input.tabId)
+        if (session === undefined) {
+          throw new ToolError('CDP_UNAVAILABLE', 'full-page capture requires the debug port; start DSH with --remote-debugging-port')
+        }
+        const shot = await captureFullPage(session)
+        const saved = await saveScreenshot(config, shot.dataUrl)
+        return { path: saved.path, bytes: saved.bytes, width: shot.width, height: shot.height }
+      }
       const value = await bus.request(sessionId, 'screenshot', { ...input }, 55000, exec.signal)
       const image = value as { dataUrl?: unknown; width?: unknown; height?: unknown }
       if (typeof image.dataUrl !== 'string') throw new ToolError('SCREENSHOT_INVALID', 'client did not return an image')
@@ -404,10 +417,10 @@ function evaluateTool(ctx: HostContext, bus: BrowserBus, config: Config): ToolDe
   }
 }
 
-function consoleTool(bus: BrowserBus): ToolDefinition {
+function consoleTool(bus: BrowserBus, config: Config, hub: CdpHub): ToolDefinition {
   return {
     name: 'browser_console',
-    description: 'Read the buffered console ring (log/info/warn/error plus window errors and unhandled rejections).',
+    description: 'Read console output. With the debug port, entries come from CDP (including early logs); otherwise from the in-page hook ring.',
     parameters: objectSchema({ tabId: { type: 'string' }, clear: { type: 'boolean' } }),
     output: out(objectSchema({
       entries: { type: 'array', items: { type: 'object', additionalProperties: true } },
@@ -415,16 +428,23 @@ function consoleTool(bus: BrowserBus): ToolDefinition {
     timeoutMs: 15000,
     async execute(args, exec) {
       const sessionId = sessionOf(exec)
+      const input = args as { tabId?: string; clear?: boolean }
+      const session = await findSession(hub, bus, sessionId, input.tabId)
+      if (session !== undefined) {
+        const entries = session.console.slice(-500)
+        if (input.clear === true) session.clearConsole()
+        return { entries }
+      }
       const value = (await bus.request(sessionId, 'console', { ...(args as Record<string, unknown>) }, 12000, exec.signal)) as Record<string, unknown>
       return { entries: Array.isArray(value.entries) ? value.entries : [] }
     },
   }
 }
 
-function networkTool(bus: BrowserBus): ToolDefinition {
+function networkTool(bus: BrowserBus, config: Config, hub: CdpHub): ToolDefinition {
   return {
     name: 'browser_network',
-    description: 'Read the buffered network ring (fetch/XHR method, URL, status, duration). Navigation and static asset requests need debug mode.',
+    description: 'Read network activity. With the debug port, entries come from CDP (navigation and assets included); otherwise only fetch/XHR after the page hook installed.',
     parameters: objectSchema({ tabId: { type: 'string' }, clear: { type: 'boolean' } }),
     output: out(objectSchema({
       entries: { type: 'array', items: { type: 'object', additionalProperties: true } },
@@ -432,9 +452,105 @@ function networkTool(bus: BrowserBus): ToolDefinition {
     timeoutMs: 15000,
     async execute(args, exec) {
       const sessionId = sessionOf(exec)
+      const input = args as { tabId?: string; clear?: boolean }
+      const session = await findSession(hub, bus, sessionId, input.tabId)
+      if (session !== undefined) {
+        const entries = session.network.slice(-500)
+        if (input.clear === true) session.clearNetwork()
+        return { entries }
+      }
       const value = (await bus.request(sessionId, 'network', { ...(args as Record<string, unknown>) }, 12000, exec.signal)) as Record<string, unknown>
       return { entries: Array.isArray(value.entries) ? value.entries : [] }
     },
+  }
+}
+
+function storageTool(bus: BrowserBus): ToolDefinition {
+  return {
+    name: 'browser_storage',
+    description: 'Read or write cookies (non-HttpOnly), localStorage and sessionStorage for one tab.',
+    parameters: objectSchema({
+      tabId: { type: 'string' },
+      area: { type: 'string', enum: ['cookie', 'local', 'session'] },
+      action: { type: 'string', enum: ['list', 'get', 'set', 'clear'] },
+      key: { type: 'string' },
+      value: { type: 'string' },
+    }, ['area', 'action']),
+    output: out(objectSchema({
+      entries: { type: 'array', items: { type: 'object', additionalProperties: true } },
+      ok: { type: 'boolean' },
+    })),
+    timeoutMs: 15000,
+    async execute(args, exec) {
+      const sessionId = sessionOf(exec)
+      const value = (await bus.request(sessionId, 'storage', { ...(args as Record<string, unknown>) }, 12000, exec.signal)) as Record<string, unknown>
+      return {
+        ...(Array.isArray(value.entries) ? { entries: value.entries } : {}),
+        ...(value.ok === true ? { ok: true } : {}),
+      }
+    },
+  }
+}
+
+function devtoolsTool(bus: BrowserBus, config: Config): ToolDefinition {
+  return {
+    name: 'browser_devtools',
+    description:
+      'Open the Chrome DevTools frontend for one tab in the system browser. Requires DSH to be started with --remote-debugging-port; use action=status to check availability.',
+    parameters: objectSchema({
+      tabId: { type: 'string' },
+      action: { type: 'string', enum: ['open', 'status'] },
+    }),
+    output: out(objectSchema({
+      opened: { type: 'boolean' },
+      available: { type: 'boolean' },
+      port: { type: 'number' },
+      url: { type: 'string' },
+    }, ['opened', 'available', 'port'])),
+    timeoutMs: 20000,
+    async execute(args, exec) {
+      const sessionId = sessionOf(exec)
+      const input = args as { tabId?: string; action?: string }
+      const available = await probeDebugPort(config.debugPort)
+      if (input.action === 'status') return { opened: false, available, port: config.debugPort }
+      if (!available) {
+        throw new ToolError(
+          'CDP_UNAVAILABLE',
+          `start DSH with "--remote-debugging-port=${String(config.debugPort)}" (fully quit first) and retry`,
+        )
+      }
+      const tabs = tabsFrom(await bus.request(sessionId, 'tabs', {}, 4000, exec.signal))
+      const tab = input.tabId === undefined ? tabs[tabs.length - 1] : tabs.find(candidate => candidate.tabId === input.tabId)
+      if (tab === undefined) throw new ToolError('TAB_NOT_FOUND', 'open a browser tab first')
+      const targets = await listTargets(config.debugPort)
+      const target = matchTarget(targets, tab.url, tab.title)
+      if (target === undefined) throw new ToolError('TARGET_NOT_FOUND', 'no debug target matches this tab yet; reload the page and retry')
+      const url = devtoolsUrl(config.debugPort, target)
+      await bus.request(sessionId, 'openExternal', { url }, 6000, exec.signal)
+      return { opened: true, available: true, port: config.debugPort, url }
+    },
+  }
+}
+
+/** Table lookup of one tab in the session. */
+function pickTab(bus: BrowserBus, sessionId: string, tabId?: unknown): TabMeta | undefined {
+  const tabs = bus.tabs().filter(tab => tab.sessionId === sessionId)
+  if (typeof tabId === 'string' && tabId !== '') return tabs.find(tab => tab.tabId === tabId)
+  return tabs[tabs.length - 1]
+}
+
+/** Resolve a live CDP session for one tab, or undefined when the debug port is closed. */
+async function findSession(hub: CdpHub, bus: BrowserBus, sessionId: string, tabId?: unknown): Promise<CdpSession | undefined> {
+  if (!(await probeDebugPort(hub.debugPort))) return undefined
+  const tab = pickTab(bus, sessionId, tabId)
+  if (tab === undefined) return undefined
+  const targets = await listTargets(hub.debugPort)
+  const target = matchTarget(targets, tab.url, tab.title)
+  if (target === undefined) return undefined
+  try {
+    return await hub.session(target)
+  } catch {
+    return undefined
   }
 }
 

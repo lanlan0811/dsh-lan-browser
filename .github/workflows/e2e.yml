@@ -1,0 +1,60 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 18 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    # Self-hosted Windows runner with DSH installed and a prepared development profile.
+    runs-on: [self-hosted, windows]
+    env:
+      DSH_EXE: ${{ vars.DSH_EXE }}
+      DSH_HOME: ${{ vars.DSH_E2E_HOME }}
+      DSH_USER_DATA: ${{ vars.DSH_E2E_USER_DATA }}
+      DSH_CDP_URL: http://127.0.0.1:9222
+    steps:
+      - name: Check runner prerequisites
+        id: precheck
+        shell: pwsh
+        run: |
+          if (-not $env:DSH_EXE -or -not (Test-Path $env:DSH_EXE)) {
+            Write-Output "skip=true" >> $env:GITHUB_OUTPUT
+            Write-Output "DSH_EXE is not configured on this runner; skipping E2E."
+            exit 0
+          }
+          Write-Output "skip=false" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@v4
+        if: steps.precheck.outputs.skip != 'true'
+      - uses: pnpm/action-setup@v4
+        if: steps.precheck.outputs.skip != 'true'
+        with:
+          version: 11.25.0
+      - uses: actions/setup-node@v4
+        if: steps.precheck.outputs.skip != 'true'
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Install and build
+        if: steps.precheck.outputs.skip != 'true'
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Launch DSH and run E2E
+        if: steps.precheck.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $env:ELECTRON_RUN_AS_NODE = $null
+          $app = Start-Process -FilePath $env:DSH_EXE -ArgumentList "--user-data-dir=$env:DSH_USER_DATA", "--remote-debugging-port=9222" -PassThru
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Get-Date) -lt $deadline) {
+            try { Invoke-RestMethod 'http://127.0.0.1:9222/json/version' -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep -Seconds 2 }
+          }
+          node --import tsx test/e2e/run.ts
+          $code = $LASTEXITCODE
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+          exit $code

@@ -237,6 +237,38 @@ export async function pick(guest: Guest, args: Record<string, unknown>): Promise
   return guest.executeJavaScript(`globalThis.${PAGE_GLOBAL}.pick(${JSON.stringify(timeoutMs)})`, true)
 }
 
+/** Read or write cookies/localStorage/sessionStorage. */
+export async function storage(guest: Guest, args: Record<string, unknown>): Promise<{ entries?: unknown[]; ok?: boolean }> {
+  const area = args.area === 'cookie' || args.area === 'session' ? args.area : 'local'
+  const action = typeof args.action === 'string' ? args.action : 'list'
+  const key = typeof args.key === 'string' ? args.key : ''
+  const value = typeof args.value === 'string' ? args.value : ''
+  const code = `(() => {
+    const area = ${JSON.stringify(area)}
+    const action = ${JSON.stringify(action)}
+    const key = ${JSON.stringify(key)}
+    const value = ${JSON.stringify(value)}
+    if (area === 'cookie') {
+      const read = () => document.cookie.split(';').map(part => part.trim()).filter(Boolean).map(part => {
+        const index = part.indexOf('=')
+        return { name: index < 0 ? part : part.slice(0, index), value: index < 0 ? '' : part.slice(index + 1) }
+      })
+      if (action === 'list') return { entries: read() }
+      if (action === 'get') return { entries: read().filter(entry => entry.name === key) }
+      if (action === 'set') { document.cookie = encodeURIComponent(key) + '=' + encodeURIComponent(value) + '; path=/'; return { ok: true } }
+      for (const entry of read()) document.cookie = encodeURIComponent(entry.name) + '=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/'
+      return { ok: true }
+    }
+    const store = area === 'session' ? window.sessionStorage : window.localStorage
+    if (action === 'list') return { entries: Object.keys(store).map(name => ({ name, value: store.getItem(name) })) }
+    if (action === 'get') return { entries: store.getItem(key) === null ? [] : [{ name: key, value: store.getItem(key) }] }
+    if (action === 'set') { store.setItem(key, value); return { ok: true } }
+    store.clear()
+    return { ok: true }
+  })()`
+  return (await guest.executeJavaScript(code)) as { entries?: unknown[]; ok?: boolean }
+}
+
 /** Route one page operation by name. */
 export async function runPageOp(guest: Guest, op: string, args: Record<string, unknown>, timeoutMs = 30000): Promise<unknown> {
   switch (op) {
@@ -252,6 +284,7 @@ export async function runPageOp(guest: Guest, op: string, args: Record<string, u
     case 'console': return consoleLog(guest, args)
     case 'network': return networkLog(guest, args)
     case 'pick': return pick(guest, args)
+    case 'storage': return storage(guest, args)
     default: throw new ToolError('UNSUPPORTED', `unknown page operation ${op}`)
   }
 }

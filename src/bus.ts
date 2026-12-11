@@ -102,11 +102,11 @@ export class BrowserBus {
 
   /** Resolve one in-flight command from a Client report. */
   report(payload: ReportPayload): { ok: true } {
+    if (payload.meta?.tabs !== undefined) this.applyTabs(payload.meta.tabs)
     const pending = this.pending.get(payload.id)
     if (pending === undefined) return { ok: true }
     this.pending.delete(payload.id)
     pending.cleanup()
-    if (payload.meta?.tabs !== undefined) this.applyTabs(payload.meta.tabs)
     if (payload.ok) pending.resolve(payload.value)
     else pending.reject(new ToolError(payload.error?.code ?? 'CLIENT_ERROR', payload.error?.message ?? 'client execution failed'))
     return { ok: true }

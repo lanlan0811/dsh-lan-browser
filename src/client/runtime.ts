@@ -28,6 +28,12 @@ export interface RuntimeContext {
 const keyOf = (sessionId: string, tabId: string): string => `${sessionId}#${tabId}`
 const sleep = (ms: number): Promise<void> => new Promise(resolve => { setTimeout(resolve, ms) })
 
+/** Gateway unary replies wrap the method value as `{ ok, value }`. */
+function unwrap<T>(reply: unknown): T | undefined {
+  if (reply !== null && typeof reply === 'object' && 'value' in reply) return (reply as { value: T }).value
+  return reply as T | undefined
+}
+
 /** Long-poll client: receives Host commands, routes them to tab executors, reports results. */
 export class ClientRuntime {
   private ctx: RuntimeContext | undefined
@@ -71,6 +77,34 @@ export class ClientRuntime {
     return [...this.executors.values()].map(executor => executor.meta())
   }
 
+  /** Most recently registered tab in this window. */
+  activeTab(): Executor | undefined {
+    let found: Executor | undefined
+    for (const executor of this.executors.values()) found = executor
+    return found
+  }
+
+  /** Ask the Host for the DevTools frontend URL of one tab. */
+  async requestDevtools(url: string, title: string): Promise<{ ok: boolean; url?: string; error?: string }> {
+    const reply = unwrap<{ ok?: boolean; url?: string; error?: string }>(
+      await this.ctx?.connection.rpc.call('/api', 'lanBrowser/devtools', { args: { payload: { url, title } } }),
+    )
+    return {
+      ok: reply?.ok === true,
+      ...(typeof reply?.url === 'string' ? { url: reply.url } : {}),
+      ...(typeof reply?.error === 'string' ? { error: reply.error } : {}),
+    }
+  }
+
+  /** Diagnostic: exercise the Host command bus end to end. */
+  async selfTest(): Promise<{ ok: boolean; value?: unknown; error?: string }> {
+    return (
+      unwrap<{ ok: boolean; value?: unknown; error?: string }>(
+        await this.ctx?.connection.rpc.call('/api', 'lanBrowser/selfTest', { args: {} }),
+      ) ?? { ok: false, error: 'EMPTY_REPLY' }
+    )
+  }
+
   /** Resolve one tab, defaulting to the most recently registered tab of the session. */
   find(sessionId: string, tabId?: unknown): Executor | undefined {
     if (typeof tabId === 'string' && tabId !== '') return this.executors.get(keyOf(sessionId, tabId))
@@ -92,7 +126,9 @@ export class ClientRuntime {
   private async loop(signal: AbortSignal): Promise<void> {
     while (!this.stopped && !signal.aborted) {
       try {
-        const result = (await this.ctx?.connection.rpc.call('/api', 'lanBrowser/poll', { args: {} }, signal)) as PollResult | undefined
+        const result = unwrap<PollResult>(
+          await this.ctx?.connection.rpc.call('/api', 'lanBrowser/poll', { args: {} }, signal),
+        )
         if (result === undefined) {
           await sleep(500)
           continue
@@ -136,6 +172,12 @@ export class ClientRuntime {
         return this.open(command, signal)
       case 'close':
         return this.close(command, signal)
+      case 'openExternal': {
+        const url = typeof command.args.url === 'string' ? command.args.url : ''
+        if (url === '') throw Object.assign(new Error('missing url'), { code: 'INVALID_ARGS' })
+        window.open(url, '_blank', 'noopener')
+        return { ok: true }
+      }
       case 'navigate':
       case 'screenshot':
       case 'snapshot':
@@ -150,6 +192,7 @@ export class ClientRuntime {
       case 'console':
       case 'network':
       case 'pick':
+      case 'storage':
         return this.page(command, signal)
       default:
         throw Object.assign(new Error(`unsupported operation ${String(command.op)}`), { code: 'UNSUPPORTED' })

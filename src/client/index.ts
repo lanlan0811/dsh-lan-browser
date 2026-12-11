@@ -1,4 +1,5 @@
 import { LanBrowserBody, LanBrowserTitle } from './body.tsx'
+import { openDevtoolsFor } from './devtools.ts'
 import { runtime, type RuntimeContext } from './runtime.ts'
 import { injectStyles } from './styles.ts'
 import { resolveWorkspaceKey, type WorkspaceListSource } from './workspace.ts'
@@ -23,6 +24,17 @@ export interface ClientContext {
     closeIn(sessionId: string, tabId: string): void
   }
   connection: RuntimeContext['connection']
+  shortcuts: {
+    register(command: {
+      id: string
+      label: () => string
+      aliases: readonly string[]
+      defaults: Record<string, { code: string; modifiers: readonly string[] }>
+      regions: readonly string[]
+      modals: readonly string[]
+      resolve: () => { status: 'handled'; run(): void } | { status: 'blocked'; reason: string } | { status: 'pass' }
+    }): () => void
+  }
 }
 
 /** Scoped context for session slots. */
@@ -31,7 +43,7 @@ export interface ClientScope extends ClientContext {
 }
 
 /** Client service dependencies. */
-export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight', 'connection']
+export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight', 'connection', 'shortcuts']
 
 /** Browser tab type takeover plus the body/title slots keyed by this implementation id. */
 export function apply(ctx: ClientContext): void {
@@ -83,6 +95,27 @@ export function apply(ctx: ClientContext): void {
     'lan-browser:title',
   )
 
+  ctx.effect(
+    () =>
+      ctx.shortcuts.register({
+        id: 'lan-browser.devtools',
+        label: () => '开发者工具',
+        aliases: ['F12'],
+        defaults: {
+          'desktop:windows': { code: 'F12', modifiers: [] },
+          'desktop:macos': { code: 'F12', modifiers: [] },
+        },
+        regions: ['page', 'editable', 'terminal'],
+        modals: [],
+        resolve: () => {
+          const tab = runtime.activeTab()
+          if (tab === undefined) return { status: 'blocked', reason: '没有打开的浏览器标签页' }
+          return { status: 'handled', run: () => { void openDevtoolsFor(tab) } }
+        },
+      }),
+    'lan-browser:devtools-shortcut',
+  )
+
   // Diagnostic surface used by the local acceptance harness and the e2e workflow.
   ;(globalThis as Record<string, unknown>).__DSH_LAN_BROWSER__ = {
     id: LAN_BROWSER_ID,
@@ -93,6 +126,8 @@ export function apply(ctx: ClientContext): void {
     tabs: () => runtime.snapshotTabs(),
     execute: (sessionId: string, tabId: string | undefined, op: string, args: Record<string, unknown> = {}) =>
       runtime.debugExecute(sessionId, tabId, op, args),
+    devtools: (url: string, title: string) => runtime.requestDevtools(url, title),
+    selfTest: () => runtime.selfTest(),
   }
 }
 

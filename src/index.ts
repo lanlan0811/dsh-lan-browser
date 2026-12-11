@@ -1,5 +1,6 @@
 import Schema from '@deepseek-ai/schemastery'
 import { BrowserBus } from './bus.ts'
+import { CdpHub } from './cdp.ts'
 import { createRemoteService } from './remote.ts'
 import { createTools } from './tools.ts'
 import type { HostContext } from './types.ts'
@@ -51,15 +52,17 @@ export function apply(ctx: HostContext, config: Config): void {
   console.info(`[dsh-lan-browser] host loaded (paused=${String(config.paused)})`)
 
   const bus = new BrowserBus(config.pollHoldMs)
-  const disposeService = provideService(ctx, createRemoteService(bus))
+  const hub = new CdpHub(config.debugPort)
+  const disposeService = provideService(ctx, createRemoteService(bus, config))
   const dispose = (): void => {
+    hub.dispose()
     disposeService?.()
     bus.dispose()
   }
   if (typeof ctx.effect === 'function') ctx.effect(() => dispose, 'lan-browser:bus')
   else dispose
 
-  for (const definition of createTools(ctx, bus, config)) ctx.tools.register(definition)
+  for (const definition of createTools(ctx, bus, config, hub)) ctx.tools.register(definition)
 }
 
 /** Register the SRC Remote service on whichever context facade is available. */
