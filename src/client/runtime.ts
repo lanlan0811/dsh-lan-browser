@@ -100,12 +100,17 @@ export class ClientRuntime {
 
   /** Ask the Host to relaunch DSH with the debug port. */
   async restartDebug(): Promise<{ ok: boolean; error?: string }> {
-    return (
-      unwrap<{ ok: boolean; error?: string }>(await this.ctx?.connection.rpc.call('/api', 'lanBrowser/restartDebug', { args: {} })) ?? {
-        ok: false,
-        error: 'EMPTY_REPLY',
-      }
-    )
+    try {
+      const reply = unwrap<{ ok: boolean; error?: string }>(await this.ctx?.connection.rpc.call('/api', 'lanBrowser/restartDebug', { args: {} }))
+      return reply ?? { ok: false, error: 'EMPTY_REPLY' }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      // The client bundle hot-reloads, the Host half does not: an endpoint that
+      // this client knows but the running Host never registered means the app
+      // must be restarted once to load the new Host code.
+      if (/no active Remote method|Unknown method|not found|endpoint/i.test(message)) return { ok: false, error: 'HOST_OUTDATED' }
+      return { ok: false, error: message }
+    }
   }
 
   /** Diagnostic: exercise the Host command bus end to end. */

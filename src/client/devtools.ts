@@ -132,7 +132,11 @@ export function showDevtoolsDialog(error: string, command?: string, port?: numbe
       if (reply.ok !== true) {
         restart.disabled = false
         restart.textContent = '以调试模式重启'
-        note.textContent = `重启失败：${reply.error ?? '未知错误'}`
+        if (reply.error === 'HOST_OUTDATED') {
+          note.textContent = 'Host 端还是旧版本（客户端已热更新，Host 需要重启加载）。请完全退出 DSH 再打开，然后按 F12。'
+        } else {
+          note.textContent = `重启失败：${reply.error ?? '未知错误'}。请手动执行上面的命令。`
+        }
         note.style.color = 'var(--dsw-alias-label-danger,#ff6b6b)'
       }
     }, () => {
