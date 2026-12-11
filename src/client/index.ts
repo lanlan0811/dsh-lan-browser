@@ -14,10 +14,14 @@ export interface ClientContext {
   sidebarRightTabs: {
     register(definition: Record<string, unknown>): () => void
   }
+  sidebarRight: {
+    openTab(kind: string, options?: unknown): void
+    openTabIn(sessionId: string, kind: string, options?: unknown): void
+  }
 }
 
 /** Client service dependencies. */
-export const inject = ['slots', 'sidebarRightTabs']
+export const inject = ['slots', 'sidebarRightTabs', 'sidebarRight']
 
 /** Browser tab type takeover plus the body/title slots keyed by this implementation id. */
 export function apply(ctx: ClientContext): void {
@@ -55,4 +59,13 @@ export function apply(ctx: ClientContext): void {
       ),
     'lan-browser:title',
   )
+
+  // Diagnostic surface used by the local acceptance harness and e2e workflow.
+  ;(globalThis as Record<string, unknown>).__DSH_LAN_BROWSER__ = {
+    id: LAN_BROWSER_ID,
+    openTab: (kind: string, options?: unknown) => { ctx.sidebarRight.openTab(kind, options) },
+    openTabIn: (sessionId: string, kind: string, options?: unknown) => {
+      ctx.sidebarRight.openTabIn(sessionId, kind, options)
+    },
+  }
 }
