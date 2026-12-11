@@ -18,7 +18,22 @@ dsh plugin --profile desktop add dsh-lan-browser
 
 打开侧栏浏览器（Ctrl+T、Chat 链接或 `browser_open`），模型即可使用 `browser_*` 工具。推荐流程：打开 → `browser_snapshot` → 用 ref 点击/输入 → 再快照确认。
 
-工具手册见 [SKILL.md](./SKILL.md)。
+工具手册见 [SKILL.md](./SKILL.md)，场景示例与工具速查见 [docs/usage.md](./docs/usage.md)。
+
+## 能做什么
+
+- **手动**：侧栏浏览器支持多标签、地址栏、前进后退、缩放、截图、在系统浏览器打开。
+- **模型操作**：21 个 `browser_*` 工具覆盖打开/导航/快照/点击/输入/按键/悬停/滚动/下拉/等待/截图/console/网络/存储/拾取/执行 JS/DevTools。
+- **快照 + ref**：`browser_snapshot` 返回带 `ref` 的 YAML 树，后续用 ref 精确操作；页面变化后 ref 失效会明确报错。
+- **观测**：console 与网络请求缓冲；调试端口下可读 HttpOnly cookie、整页截图、打开真实 Chrome DevTools。
+- **安全**：JS 执行默认关闭、高危操作审批、内网访问审批、JSONL 审计、仅 http(s)。
+
+常用说法：
+
+> 打开 https://example.com，快照一下，然后点 “More information...”  
+> 打开我的本地页面 http://127.0.0.1:3000，看下 console 有没有报错  
+> 在这个页面搜索 “DSH” 并提交
+
 
 ### F12 / DevTools
 
