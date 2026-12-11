@@ -139,6 +139,7 @@ export function apply(ctx: ClientContext): void {
       runtime.debugExecute(sessionId, tabId, op, args),
     devtools: (url: string, title: string) => runtime.requestDevtools(url, title),
     selfTest: () => runtime.selfTest(),
+    restartDebug: () => runtime.restartDebug(),
   }
 }
 

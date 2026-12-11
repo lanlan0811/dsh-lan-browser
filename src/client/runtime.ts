@@ -85,15 +85,27 @@ export class ClientRuntime {
   }
 
   /** Ask the Host for the DevTools frontend URL of one tab. */
-  async requestDevtools(url: string, title: string): Promise<{ ok: boolean; url?: string; error?: string }> {
-    const reply = unwrap<{ ok?: boolean; url?: string; error?: string }>(
+  async requestDevtools(url: string, title: string): Promise<{ ok: boolean; url?: string; error?: string; command?: string; port?: number }> {
+    const reply = unwrap<{ ok?: boolean; url?: string; error?: string; command?: string; port?: number }>(
       await this.ctx?.connection.rpc.call('/api', 'lanBrowser/devtools', { args: { payload: { url, title } } }),
     )
     return {
       ok: reply?.ok === true,
       ...(typeof reply?.url === 'string' ? { url: reply.url } : {}),
       ...(typeof reply?.error === 'string' ? { error: reply.error } : {}),
+      ...(typeof reply?.command === 'string' ? { command: reply.command } : {}),
+      ...(typeof reply?.port === 'number' ? { port: reply.port } : {}),
     }
+  }
+
+  /** Ask the Host to relaunch DSH with the debug port. */
+  async restartDebug(): Promise<{ ok: boolean; error?: string }> {
+    return (
+      unwrap<{ ok: boolean; error?: string }>(await this.ctx?.connection.rpc.call('/api', 'lanBrowser/restartDebug', { args: {} })) ?? {
+        ok: false,
+        error: 'EMPTY_REPLY',
+      }
+    )
   }
 
   /** Diagnostic: exercise the Host command bus end to end. */

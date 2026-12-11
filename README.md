@@ -34,6 +34,8 @@ dsh plugin --profile desktop add dsh-lan-browser
 3. 插件会通过 `/json/list` 找到对应页面，并在系统浏览器打开 `http://127.0.0.1:9222/devtools/inspector.html?...`。
 4. 在页面里按 F12，或点工具栏的开发者工具按钮。
 
+不想手动敲命令时：点工具栏的开发者工具按钮，弹窗里点「以调试模式重启」——插件会关闭当前 DSH，并用原启动参数加上 `--remote-debugging-port` 自动重开（会话记录保留）。
+
 调试端口只监听 `127.0.0.1`；开启期间本机其他进程也能连接，建议用完即退。
 
 ## 开发

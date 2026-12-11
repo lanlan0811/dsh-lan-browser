@@ -13,13 +13,152 @@ export async function openDevtoolsFor(executor: Executor | undefined): Promise<v
       window.open(reply.url, '_blank', 'noopener')
       return
     }
-    toast(reply.error === 'TARGET_NOT_FOUND' ? '未找到可调试的页面目标' : '开发者工具不可用，请用调试参数启动 DSH')
+    showDevtoolsDialog(reply.error ?? 'CDP_UNAVAILABLE', reply.command, reply.port)
   } catch {
-    toast('开发者工具请求失败')
+    showDevtoolsDialog('CDP_UNAVAILABLE', undefined, undefined)
   }
 }
 
-/** Small transient notice; the app has no toast service available to plugins. */
+const DIALOG_ID = 'dsh-lan-browser-devtools-dialog'
+
+/** Readable, actionable dialog shown when the debug port is closed. */
+export function showDevtoolsDialog(error: string, command?: string, port?: number): void {
+  document.getElementById(DIALOG_ID)?.remove()
+
+  const overlay = document.createElement('div')
+  overlay.id = DIALOG_ID
+  overlay.setAttribute('role', 'dialog')
+  overlay.setAttribute('aria-modal', 'true')
+  overlay.style.cssText = [
+    'position:fixed',
+    'inset:0',
+    'z-index:2147483646',
+    'display:flex',
+    'align-items:center',
+    'justify-content:center',
+    'padding:24px',
+    'background:rgba(0,0,0,.45)',
+  ].join(';')
+
+  const card = document.createElement('div')
+  card.style.cssText = [
+    'width:min(440px,100%)',
+    'box-sizing:border-box',
+    'padding:20px',
+    'border-radius:12px',
+    'background:var(--dsw-alias-bg-base,#1f1f1f)',
+    'color:var(--dsw-alias-label-primary,#fff)',
+    'border:.5px solid var(--dsw-alias-border-l3,rgba(255,255,255,.16))',
+    'box-shadow:0 18px 48px rgba(0,0,0,.45)',
+    'font-size:13px',
+    'line-height:1.7',
+    'font-family:var(--dsw-font-family,inherit)',
+  ].join(';')
+
+  const title = document.createElement('h2')
+  title.textContent = '开发者工具需要调试模式'
+  title.style.cssText = 'margin:0 0 8px;font-size:15px;font-weight:600;'
+
+  const body = document.createElement('p')
+  body.textContent =
+    error === 'TARGET_NOT_FOUND'
+      ? '调试端口已开启，但还没找到这个标签页的调试目标。刷新页面后再试，或重启 DSH。'
+      : '打包版 DSH 默认关闭了页面内的 DevTools。以调试端口启动后，按 F12 会在系统浏览器打开完整的 Chrome DevTools。'
+  body.style.cssText = 'margin:0 0 12px;color:var(--dsw-alias-label-secondary,#c9c9c9);'
+
+  const label = document.createElement('div')
+  label.textContent = '启动命令'
+  label.style.cssText = 'margin:0 0 6px;font-size:12px;color:var(--dsw-alias-label-tertiary,#9a9a9a);'
+
+  const code = document.createElement('pre')
+  code.textContent = command ?? `"DeepSeek Harness.exe" --remote-debugging-port=${String(port ?? 9222)}`
+  code.style.cssText = [
+    'margin:0 0 14px',
+    'padding:10px 12px',
+    'border-radius:8px',
+    'background:var(--dsw-alias-bg-l2,#2a2a2a)',
+    'color:var(--dsw-alias-label-primary,#fff)',
+    'font-family:var(--dsw-font-family-mono,Consolas,monospace)',
+    'font-size:12px',
+    'line-height:1.6',
+    'white-space:pre-wrap',
+    'word-break:break-all',
+    'user-select:text',
+  ].join(';')
+
+  const note = document.createElement('p')
+  note.textContent = '点「以调试模式重启」会自动关闭并重新打开 DSH，会话记录保留。'
+  note.style.cssText = 'margin:0 0 16px;font-size:12px;color:var(--dsw-alias-label-tertiary,#9a9a9a);'
+
+  const actions = document.createElement('div')
+  actions.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;'
+
+  const button = (text: string, primary: boolean): HTMLButtonElement => {
+    const element = document.createElement('button')
+    element.type = 'button'
+    element.textContent = text
+    element.style.cssText = [
+      'height:30px',
+      'padding:0 12px',
+      'border-radius:7px',
+      'font-size:13px',
+      'cursor:pointer',
+      primary
+        ? 'border:0;background:var(--dsw-alias-brand-primary,#4d6bfe);color:#fff'
+        : 'border:.5px solid var(--dsw-alias-border-l3,rgba(255,255,255,.2));background:transparent;color:var(--dsw-alias-label-primary,#fff)',
+    ].join(';')
+    return element
+  }
+
+  const close = (): void => { overlay.remove() }
+  const cancel = button('取消', false)
+  cancel.addEventListener('click', close)
+
+  const copy = button('复制命令', false)
+  copy.addEventListener('click', () => {
+    void navigator.clipboard.writeText(code.textContent ?? '').then(() => {
+      copy.textContent = '已复制'
+      window.setTimeout(() => { copy.textContent = '复制命令' }, 1500)
+    }, () => {
+      copy.textContent = '复制失败'
+    })
+  })
+
+  const restart = button('以调试模式重启', true)
+  restart.addEventListener('click', () => {
+    restart.disabled = true
+    restart.textContent = '正在重启…'
+    void runtime.restartDebug().then(reply => {
+      if (reply.ok !== true) {
+        restart.disabled = false
+        restart.textContent = '以调试模式重启'
+        note.textContent = `重启失败：${reply.error ?? '未知错误'}`
+        note.style.color = 'var(--dsw-alias-label-danger,#ff6b6b)'
+      }
+    }, () => {
+      restart.disabled = false
+      restart.textContent = '以调试模式重启'
+      note.textContent = '重启请求失败，请手动执行上面的命令。'
+    })
+  })
+
+  overlay.addEventListener('click', event => { if (event.target === overlay) close() })
+  const onKey = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      close()
+      document.removeEventListener('keydown', onKey, true)
+    }
+  }
+  document.addEventListener('keydown', onKey, true)
+
+  actions.append(cancel, copy, restart)
+  card.append(title, body, label, code, note, actions)
+  overlay.append(card)
+  document.body.append(overlay)
+  restart.focus()
+}
+
+/** Small transient notice for non-blocking failures. */
 export function toast(message: string): void {
   const id = 'dsh-lan-browser-toast'
   document.getElementById(id)?.remove()
@@ -31,13 +170,15 @@ export function toast(message: string): void {
     'right:16px',
     'bottom:16px',
     'z-index:2147483647',
-    'max-width:320px',
-    'padding:8px 12px',
+    'max-width:360px',
+    'padding:10px 14px',
     'border-radius:8px',
-    'background:var(--dsw-alias-bg-l2, #202020)',
-    'color:var(--dsw-alias-label-primary, #fff)',
-    'font-size:12px',
-    'box-shadow:0 6px 24px rgba(0,0,0,.28)',
+    'background:var(--dsw-alias-bg-l2,#2a2a2a)',
+    'color:var(--dsw-alias-label-primary,#fff)',
+    'font-size:13px',
+    'line-height:1.6',
+    'border:.5px solid var(--dsw-alias-border-l3,rgba(255,255,255,.16))',
+    'box-shadow:0 10px 28px rgba(0,0,0,.4)',
   ].join(';')
   document.body.appendChild(node)
   window.setTimeout(() => { node.remove() }, 3200)
