@@ -44,6 +44,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test \"test/unit/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test \"test/integration/**/*.test.ts\"",
     "test:e2e": "node --import tsx test/e2e/run.ts",
     "check:pack": "node scripts/check-pack.mjs",
     "release:local": "node scripts/release-local.mjs"

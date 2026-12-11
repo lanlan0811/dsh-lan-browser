@@ -40,11 +40,26 @@ connected to Chrome/152.0.7977.130
 E2E PASS: snapshot, click, type, screenshot, console
 ```
 
+## CDP 集成测试
+
+`DSH_DEBUG_PORT=9222 node --import tsx --test "test/integration/**/*.test.ts"`：
+
+- `debug port exposes targets and a DevTools URL` — 通过。
+- `CDP session evaluates, buffers console/network and captures a full page` — 通过（`Runtime.evaluate`、console 缓冲、network 缓冲、`Page.captureScreenshot` 整页截图）。
+
+## 发布验证
+
+- npm：`dsh-lan-browser@0.4.0`、`0.4.1` 已发布；下载 tarball 列出 7 个文件，**无 `.map`**。
+- GitHub Release：`v0.4.0`、`v0.4.1` 由 `release.yml` 创建，均附带 `dsh-lan-browser-<version>.tgz`。
+- CI：`main` 每次 push 的 CI 运行均为 success（含 0.4.1 发布提交）；`release.yml` 的 `ci-gate` 会校验同一 SHA 的 CI 结论。
+- 发布前校验：`pnpm typecheck` / `pnpm test` / `pnpm build` / `pnpm check:pack` 全绿。
+
 ## 未覆盖 / 待补
 
 - 模型驱动的工具调用（需要一次真实对话轮次）尚未跑；工具 schema 注册与总线已验证，留待发布前人工验收。
-- CDP 网络/console 与整页截图尚未在真实页面上做端到端断言（代码路径已接入，`CdpSession` 未做页面级集成测试）。
+- CDP 网络/console 的页面级集成测试已在本地通过（见上），但未纳入 CI（需要运行中的 DSH）。
 - 下载/上传/原生对话框按设计不支持。
+
 
 ## 复跑方式
 
