@@ -32,6 +32,7 @@ export function createTools(ctx: HostContext, bus: BrowserBus, config: Config, h
     pickTool(bus),
     storageTool(bus),
     devtoolsTool(bus, config),
+    actTool(bus),
   ]
   return tools.map(tool => audited(tool, config))
 }
@@ -488,6 +489,37 @@ function storageTool(bus: BrowserBus): ToolDefinition {
         ...(Array.isArray(value.entries) ? { entries: value.entries } : {}),
         ...(value.ok === true ? { ok: true } : {}),
       }
+    },
+  }
+}
+
+/** Generic dispatcher for scripted/PTC callers; gated operations stay behind their own tools. */
+function actTool(bus: BrowserBus): ToolDefinition {
+  const actions = ['navigate', 'snapshot', 'click', 'type', 'press', 'hover', 'scroll', 'select', 'wait', 'screenshot', 'console', 'network', 'storage', 'pick'] as const
+  return {
+    name: 'browser_act',
+    description:
+      'Generic dispatcher: run one page operation with a raw arguments object. Prefer the dedicated browser_* tools; evaluate/devtools are intentionally not dispatched here.',
+    parameters: objectSchema({
+      tabId: { type: 'string' },
+      action: { type: 'string', enum: [...actions] },
+      args: { type: 'object', additionalProperties: true },
+    }, ['action']),
+    output: out({
+      type: 'object',
+      properties: { ok: { type: 'boolean' }, result: {} },
+      required: ['ok', 'result'],
+      additionalProperties: false,
+    }),
+    timeoutMs: 120000,
+    async execute(input, exec) {
+      const sessionId = sessionOf(exec)
+      const parsed = input as { tabId?: string; action?: string; args?: Record<string, unknown> }
+      const action = parsed.action ?? ''
+      if (!(actions as readonly string[]).includes(action)) throw new ToolError('INVALID_ARGS', `unsupported action ${action}`)
+      const forwarded = { ...(parsed.args ?? {}), ...(parsed.tabId === undefined ? {} : { tabId: parsed.tabId }) }
+      const result = await bus.request(sessionId, action as (typeof actions)[number], forwarded, 115000, exec.signal)
+      return { ok: true, result: result === undefined ? null : result }
     },
   }
 }
