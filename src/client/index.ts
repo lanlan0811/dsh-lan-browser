@@ -1,5 +1,6 @@
 import { LanBrowserBody, LanBrowserTitle } from './body.tsx'
 import { openDevtoolsFor } from './devtools.ts'
+import { BrowserGlyph } from './icon.tsx'
 import { runtime, type RuntimeContext } from './runtime.ts'
 import { injectStyles } from './styles.ts'
 import { resolveWorkspaceKey, type WorkspaceListSource } from './workspace.ts'
@@ -62,6 +63,16 @@ export function apply(ctx: ClientContext): void {
         multiple: true,
         keepMounted: true,
         title: () => '浏览器',
+        guide: [
+          {
+            id: 'new',
+            commandId: 'browser.new',
+            order: 30,
+            title: () => '浏览器',
+            description: () => '打开网页，交给模型控制',
+            icon: BrowserGlyph,
+          },
+        ],
       }),
     'lan-browser:tab-type',
   )

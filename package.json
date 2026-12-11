@@ -1,6 +1,6 @@
 {
   "name": "dsh-lan-browser",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Agent-controllable browser tabs for DeepSeek Harness desktop. Takes over the built-in browser sidebar and exposes browser_* tools.",
   "license": "MIT",
   "type": "module",
@@ -58,6 +58,7 @@
     "typescript": "^5.7.2"
   }
 }
+
 
 
 
