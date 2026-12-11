@@ -49,8 +49,8 @@ E2E PASS: snapshot, click, type, screenshot, console
 
 ## 发布验证
 
-- npm：`dsh-lan-browser@0.4.0`、`0.4.1` 已发布；下载 tarball 列出 7 个文件，**无 `.map`**。
-- GitHub Release：`v0.4.0`、`v0.4.1` 由 `release.yml` 创建，均附带 `dsh-lan-browser-<version>.tgz`。
+- npm：`dsh-lan-browser@0.4.0`、`0.4.1`、`0.4.2` 已发布；下载 tarball 列出 7 个文件，**无 `.map`**。
+- GitHub Release：`v0.4.0`、`v0.4.1`、`v0.4.2` 由 `release.yml` 创建，均附带 `dsh-lan-browser-<version>.tgz`。
 - CI：`main` 每次 push 的 CI 运行均为 success（含 0.4.1 发布提交）；`release.yml` 的 `ci-gate` 会校验同一 SHA 的 CI 结论。
 - 发布前校验：`pnpm typecheck` / `pnpm test` / `pnpm build` / `pnpm check:pack` 全绿。
 
