@@ -5,6 +5,11 @@ export interface HostContext {
   tools: {
     register(definition: ToolDefinition): () => void
   }
+  effect?(effect: () => (() => void) | void, label?: string): () => void
+  provide?(name: string, value: object): (() => void) | void
+  reflect?: {
+    provide?(name: string, value: object): (() => void) | void
+  }
   logger?: {
     info?(message: string): void
     warn?(message: string): void
@@ -18,6 +23,13 @@ export interface TextBlock {
   text: string
 }
 
+/** Execution facts the tool body may read. */
+export interface ToolRunContext {
+  agent?: { id?: string }
+  signal: AbortSignal
+  callId?: string
+}
+
 /** JSON-Schema tool definition accepted by `ctx.tools.register`. */
 export interface ToolDefinition {
   name: string
@@ -28,7 +40,7 @@ export interface ToolDefinition {
     render(args: unknown, value: unknown): TextBlock[]
   }
   timeoutMs?: number
-  execute(args: unknown, exec: unknown): Promise<unknown>
+  execute(args: unknown, exec: ToolRunContext): Promise<unknown>
 }
 
 /** Tab facts a client body receives from the sidebar seat. */
