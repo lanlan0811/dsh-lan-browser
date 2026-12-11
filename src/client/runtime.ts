@@ -108,7 +108,7 @@ export class ClientRuntime {
       // The client bundle hot-reloads, the Host half does not: an endpoint that
       // this client knows but the running Host never registered means the app
       // must be restarted once to load the new Host code.
-      if (/no active Remote method|Unknown method|not found|endpoint/i.test(message)) return { ok: false, error: 'HOST_OUTDATED' }
+      if (/no active Remote method|Unknown method|not found|endpoint|transport failure|HTTP 404/i.test(message)) return { ok: false, error: 'HOST_OUTDATED' }
       return { ok: false, error: message }
     }
   }
