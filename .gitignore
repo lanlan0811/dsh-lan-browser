@@ -14,6 +14,14 @@ dist/
 
 # Test coverage
 coverage/
+test-results/
+playwright-report/
+
+# Package artifacts
+*.tgz
+
+# Local DSH development instance
+.dev/
 
 # Environment variables
 .env
